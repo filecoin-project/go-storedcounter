@@ -1,6 +1,7 @@
 package storedcounter
 
 import (
+	"fmt"
 	"context"
 	"encoding/binary"
 	"sync"
@@ -38,7 +39,10 @@ func (sc *StoredCounter) Next() (uint64, error) {
 		if err != nil {
 			return 0, err
 		}
-		cur, _ := binary.Uvarint(curBytes)
+		cur, n := binary.Uvarint(curBytes)
+		if n <= 0 {
+			return 0, fmt.Errorf("invalid uvarint in stored counter %s (n=%d)", sc.name, n)
+		}
 		next = cur + 1
 	}
 	buf := make([]byte, binary.MaxVarintLen64)

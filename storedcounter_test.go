@@ -1,6 +1,7 @@
 package storedcounter_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/ipfs/go-datastore"
@@ -56,4 +57,25 @@ func TestStoredCounter(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, next, uint64(1))
 	})
+}
+
+func TestStoredCounterCorruptValueReturnsError(t *testing.T) {
+	ds := datastore.NewMapDatastore()
+	key := datastore.NewKey("corrupt-counter")
+	// Write a truncated/invalid uvarint (continuation bit set with no terminating byte).
+	if err := ds.Put(context.Background(), key, []byte{0x80}); err != nil {
+		t.Fatal(err)
+	}
+	sc := storedcounter.New(ds, key)
+	if _, err := sc.Next(); err == nil {
+		t.Fatalf("expected error for corrupt uvarint in datastore, got nil")
+	}
+
+	// Write an overflowing uvarint (>10 bytes with continuation bits set).
+	if err := ds.Put(context.Background(), key, []byte{0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sc.Next(); err == nil {
+		t.Fatalf("expected error for overflowing uvarint in datastore, got nil")
+	}
 }
